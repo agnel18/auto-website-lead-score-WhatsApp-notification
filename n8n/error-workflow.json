@@ -1,0 +1,48 @@
+{
+  "name": "Lead Qualification Error Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowJson": ""
+      },
+      "id": "error-trigger",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        -260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "from": "={{ $env.SMTP_FROM }}",
+        "to": "={{ $env.ADMIN_EMAIL }}",
+        "subject": "={{ `Lead Qualification Workflow Error: ${$json.executionId || 'Unknown'}` }}",
+        "text": "={{ JSON.stringify($json, null, 2) }}",
+        "options": {}
+      },
+      "id": "notify-admin",
+      "name": "Notify Admin",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        40,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "error-trigger": {
+      "main": [
+        [
+          {
+            "node": "notify-admin",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
