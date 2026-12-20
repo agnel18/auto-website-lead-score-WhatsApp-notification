@@ -32,8 +32,11 @@ This is a reusable Speed-to-Lead / Instant Lead Qualifier system. It is intentio
 ```
 auto-website-lead-score-WhatsApp-notification/
 ├── README.md
+├── Setup-n8n-and-WP-Webhooks-Guide.md
 ├── Instant-Lead-Qualification-Checklist.md
 ├── Instant-Lead-Qualification-Guide.md
+├── wordpress-plugin/
+│   └── lead-qualification-n8n-bridge/
 ├── .env.example
 ├── .gitignore
 └── n8n/
@@ -46,8 +49,9 @@ auto-website-lead-score-WhatsApp-notification/
 2. Copy `.env.example` to `.env` and fill in your values
 3. Open **Instant-Lead-Qualification-Checklist.md** and start from Phase 0
 4. Use **Instant-Lead-Qualification-Guide.md** as the reference for architecture, scoring rules, and decisions
-5. Build the n8n workflow following the guide
-6. Test with a dummy hot lead and verify the WhatsApp alert arrives in under 60 seconds
+5. Follow **Setup-n8n-and-WP-Webhooks-Guide.md** for beginner step-by-step setup
+6. If WP Webhooks Pro is unavailable, use the free plugin in `wordpress-plugin/lead-qualification-n8n-bridge`
+7. Test with a dummy hot lead and verify the WhatsApp alert arrives in under 60 seconds
 
 ## Prerequisites
 
