@@ -5,83 +5,29 @@
       "parameters": {
         "httpMethod": "POST",
         "path": "lead-qualification",
-        "responseMode": "onReceived",
         "options": {}
       },
-      "id": "webhook-trigger",
+      "id": "6b44018a-8712-46fa-aeee-30b406aaad1a",
       "name": "Webhook Trigger",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 1,
       "position": [
-        -620,
-        0
+        -1152,
+        224
       ],
       "webhookId": "instant-lead-qualification"
     },
     {
       "parameters": {
-        "assignments": {
-          "assignments": [
-            {
-              "id": "name",
-              "name": "name",
-              "value": "={{ $json.body.name || $json.name || 'Unknown' }}"
-            },
-            {
-              "id": "email",
-              "name": "email",
-              "value": "={{ ($json.body.email || $json.email || '').toString().trim() }}"
-            },
-            {
-              "id": "phone",
-              "name": "phone",
-              "value": "={{ ($json.body.phone || $json.phone || '').toString().trim() }}"
-            },
-            {
-              "id": "company",
-              "name": "company",
-              "value": "={{ ($json.body.company || $json.company || '').toString().trim() }}"
-            },
-            {
-              "id": "role",
-              "name": "role",
-              "value": "={{ ($json.body.role || $json.role || '').toString().trim() }}"
-            },
-            {
-              "id": "message",
-              "name": "message",
-              "value": "={{ ($json.body.message || $json.message || '').toString().trim() }}"
-            },
-            {
-              "id": "source",
-              "name": "source",
-              "value": "={{ $json.body.source || $json.source || $env.DEFAULT_LEAD_SOURCE || 'website-form' }}"
-            }
-          ]
-        },
-        "includeOtherFields": true,
-        "options": {}
-      },
-      "id": "clean-lead-data",
-      "name": "Clean Lead Data",
-      "type": "n8n-nodes-base.set",
-      "typeVersion": 2.1,
-      "position": [
-        -320,
-        0
-      ]
-    },
-    {
-      "parameters": {
         "jsCode": "const input = $input.first()?.json || {};\nconst body = input.body || input;\n\nconst cleanText = (value) => String(value ?? '').trim();\nconst lower = (value) => cleanText(value).toLowerCase();\nconst containsAny = (value, terms) => terms.some((term) => lower(value).includes(term));\nconst normalizePhone = (value) => {\n  const raw = cleanText(value).replace(/\\D/g, '');\n  if (!raw) return '';\n  return raw.startsWith('00') ? `+${raw.slice(2)}` : raw.startsWith('0') ? `+${raw}` : raw.startsWith('+') ? raw : `+${raw}`;\n};\n\nconst name = cleanText(body.name || body.fullName || body.firstName || body.first_name || 'Unknown');\nconst email = cleanText(body.email || body.Email || body.emailAddress || '');\nconst company = cleanText(body.company || body.companyName || body.organization || '');\nconst role = cleanText(body.role || body.jobTitle || body.position || '');\nconst message = cleanText(body.message || body.projectBrief || body.notes || '');\nconst phone = normalizePhone(body.phone || body.phoneNumber || body.mobile || body.telephone || '');\nconst source = cleanText(body.source || body.leadSource || 'website-form');\nconst emailDomain = email.includes('@') ? email.split('@')[1]?.toLowerCase() : '';\nconst text = `${name} ${company} ${message} ${role}`.toLowerCase();\n\nlet score = 0;\nconst reasons = [];\n\nif (containsAny(text, ['manufacturing', 'industrial', 'factory', 'machinery', 'equipment', 'supply', 'production', 'industrial equipment', 'b2b'])) {\n  score += 35;\n  reasons.push('Relevant industry');\n}\nif (containsAny(text, ['bulk', 'wholesale', 'quantity', 'volume', 'thousands', '500', '1000', 'specs', 'custom', 'orders'])) {\n  score += 20;\n  reasons.push('High-volume purchase intent');\n}\nif (containsAny(text, ['export', 'international', 'region', 'usa', 'uk', 'europe', 'middle east', 'asia', 'target market'])) {\n  score += 20;\n  reasons.push('Target geography / export intent');\n}\nif (containsAny(text, ['urgent', 'asap', 'downtime', 'production stop', 'immediately', 'quickly'])) {\n  score += 15;\n  reasons.push('Urgent need');\n}\nif (emailDomain && !['gmail.com', 'yahoo.com', 'hotmail.com', 'outlook.com', 'icloud.com'].includes(emailDomain)) {\n  score += 10;\n  reasons.push('Company email domain');\n}\nif (containsAny(role, ['procurement', 'purchasing', 'manager', 'owner', 'engineer', 'director', 'operations'])) {\n  score += 10;\n  reasons.push('Relevant buyer role');\n}\nif (containsAny(text, ['personal', 'hobby', 'gift', 'small order', 'home use', 'consumer']) || emailDomain && ['gmail.com', 'yahoo.com', 'hotmail.com', 'outlook.com', 'icloud.com'].includes(emailDomain)) {\n  score -= 20;\n  reasons.push('Low-intent or personal contact');\n}\n\nconst status = score >= 70 ? 'hot' : score >= 40 ? 'warm' : 'cold';\nreturn {\n  json: {\n    name,\n    email,\n    phone,\n    company,\n    role,\n    message,\n    source,\n    score,\n    status,\n    emailDomain,\n    reasons,\n    website: body.website || body.url || '',\n    raw: body\n  }\n};"
       },
-      "id": "score-lead",
+      "id": "d4e7e095-b280-4b05-9c7f-eee4bfecb3c5",
       "name": "Score ICP",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        0,
-        0
+        -528,
+        224
       ]
     },
     {
@@ -102,15 +48,16 @@
             }
           ],
           "combinator": "and"
-        }
+        },
+        "options": {}
       },
-      "id": "lead-hot",
+      "id": "5f3787db-abee-4cba-8c19-aa04ecfa1672",
       "name": "Hot Lead?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.1,
       "position": [
-        260,
-        0
+        -272,
+        224
       ]
     },
     {
@@ -120,167 +67,169 @@
         "message": "={{ `🔥 HOT LEAD\\nName: ${$json.name}\\nCompany: ${$json.company || 'N/A'}\\nScore: ${$json.score}/100\\nEmail: ${$json.email || 'N/A'}\\nPhone: ${$json.phone || 'N/A'}\\nReasons: ${($json.reasons || []).join(', ')}` }}",
         "options": {}
       },
-      "id": "send-whatsapp-alert",
+      "id": "2b539da1-c6ad-4a8b-bebd-359aae943cac",
       "name": "Send WhatsApp Alert",
       "type": "n8n-nodes-base.twilio",
       "typeVersion": 1,
       "position": [
-        530,
-        -220
+        0,
+        0
       ]
     },
     {
       "parameters": {
-        "from": "={{ $env.SMTP_FROM }}",
-        "to": "={{ $json.sales_email || $env.SALES_EMAIL }}",
         "subject": "={{ `HOT LEAD - ${$json.company || $json.name} (${$json.score}/100)` }}",
-        "text": "={{ `Name: ${$json.name}\\nCompany: ${$json.company || 'N/A'}\\nEmail: ${$json.email || 'N/A'}\\nPhone: ${$json.phone || 'N/A'}\\nScore: ${$json.score}/100\\nStatus: ${$json.status}\\nReasons: ${($json.reasons || []).join(', ')}` }}",
         "options": {}
       },
-      "id": "email-sales-alert",
+      "id": "8822ae6f-90c3-40b3-a62d-28283c95a5c3",
       "name": "Email Sales Alert",
       "type": "n8n-nodes-base.emailSend",
       "typeVersion": 2.1,
       "position": [
-        820,
-        -220
-      ]
+        304,
+        0
+      ],
+      "webhookId": "a1361f65-c9e3-4368-a608-698a24a8bdff"
     },
     {
       "parameters": {
-        "from": "={{ $env.SMTP_FROM }}",
-        "to": "={{ $json.email }}",
         "subject": "={{ `Thanks for contacting ${$env.COMPANY_NAME || 'our team'}` }}",
-        "text": "={{ `Hi ${$json.name || 'there'},\\n\\nThank you for getting in touch. Our team will review your request and get back to you soon.\\n\\nBest regards,\\n${$env.COMPANY_NAME || 'Our Team'}` }}",
         "options": {}
       },
-      "id": "send-auto-ack",
+      "id": "3f9cabac-1804-405a-91ff-85e067a6d5e8",
       "name": "Send Auto Ack",
       "type": "n8n-nodes-base.emailSend",
       "typeVersion": 2.1,
       "position": [
-        530,
-        220
-      ]
+        0,
+        448
+      ],
+      "webhookId": "69a56e5a-fd3c-4a1e-af74-5e249b6ccf5f"
     },
     {
       "parameters": {
-        "assignments": {
-          "assignments": [
-            {
-              "id": "status",
-              "name": "status",
-              "value": "={{ $json.status }}"
-            },
-            {
-              "id": "score",
-              "name": "score",
-              "value": "={{ $json.score }}"
-            },
-            {
-              "id": "sentAt",
-              "name": "sentAt",
-              "value": "={{ new Date().toISOString() }}"
-            }
-          ]
-        },
-        "includeOtherFields": true,
         "options": {}
       },
-      "id": "log-execution",
-      "name": "Log Execution",
       "type": "n8n-nodes-base.set",
-      "typeVersion": 2.1,
+      "typeVersion": 3.5,
       "position": [
-        1060,
-        0
-      ]
+        -832,
+        224
+      ],
+      "id": "e3533ab7-8678-42c3-ad70-dcaf88c2875a",
+      "name": "Clean Lead Data"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        480,
+        192
+      ],
+      "id": "cfd494ca-9ad0-493e-a8d9-7ef7dce895fe",
+      "name": "Log Execution"
     }
   ],
+  "pinData": {},
   "connections": {
-    "webhook-trigger": {
+    "Webhook Trigger": {
       "main": [
         [
           {
-            "node": "clean-lead-data",
+            "node": "Clean Lead Data",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "clean-lead-data": {
+    "Score ICP": {
       "main": [
         [
           {
-            "node": "score-lead",
+            "node": "Hot Lead?",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "score-lead": {
+    "Hot Lead?": {
       "main": [
         [
           {
-            "node": "lead-hot",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "lead-hot": {
-      "main": [
-        [
-          {
-            "node": "send-whatsapp-alert",
+            "node": "Send WhatsApp Alert",
             "type": "main",
             "index": 0
           }
         ],
         [
           {
-            "node": "send-auto-ack",
+            "node": "Send Auto Ack",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "send-whatsapp-alert": {
+    "Send WhatsApp Alert": {
       "main": [
         [
           {
-            "node": "email-sales-alert",
+            "node": "Email Sales Alert",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "email-sales-alert": {
+    "Email Sales Alert": {
       "main": [
         [
           {
-            "node": "log-execution",
+            "node": "Log Execution",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "send-auto-ack": {
+    "Clean Lead Data": {
       "main": [
         [
           {
-            "node": "log-execution",
+            "node": "Score ICP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Auto Ack": {
+      "main": [
+        [
+          {
+            "node": "Log Execution",
             "type": "main",
             "index": 0
           }
         ]
       ]
     }
-  }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "af92c0e0-9765-46ef-97da-8ca7391f0411",
+  "meta": {
+    "instanceId": "d8d50efc6034e0591c0c1f268fce23ee095b715c19b096f55c135d3551a1c8f3"
+  },
+  "nodeGroups": [],
+  "id": "9encL02wE6gUBCcw",
+  "tags": []
 }
