@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name: Lead Qualification n8n Bridge
- * Description: Sends WPForms submissions to an n8n webhook for lead scoring and notifications.
- * Version: 1.1.0
+ * Description: Sends WPForms submissions to an n8n webhook for lead scoring and notifications. Hardened version.
+ * Version: 1.2.0
  * Author: Project Team
  */
 
@@ -11,15 +11,17 @@ if (!defined('ABSPATH')) {
 }
 
 /**
- * Optional constants you can define in wp-config.php:
+ * Optional constants (define in wp-config.php):
  * - ILQ_N8N_WEBHOOK_URL
  * - ILQ_N8N_WEBHOOK_SECRET
  * - ILQ_WPFORMS_TARGET_FORM_ID
  * - ILQ_WPFORMS_FIELD_MAP (JSON string)
  * - ILQ_N8N_TIMEOUT_SECONDS (default: 8)
  * - ILQ_N8N_MAX_RETRIES (default: 2)
- * - ILQ_N8N_ALLOW_INSECURE_LOCAL (default: false)
+ * - ILQ_N8N_ALLOW_INSECURE_LOCAL (default: false) — only for localhost testing
  * - ILQ_N8N_DEBUG_LOG (default: false)
+ * - ILQ_N8N_RATE_LIMIT (default: 8) — max submissions per IP per window
+ * - ILQ_N8N_RATE_WINDOW (default: 300) — seconds
  */
 
 function ilq_bridge_get_field_map() {
@@ -62,6 +64,7 @@ function ilq_bridge_validate_webhook_url($webhook_url) {
 
 	$allow_insecure_local = defined('ILQ_N8N_ALLOW_INSECURE_LOCAL') && ILQ_N8N_ALLOW_INSECURE_LOCAL;
 	$is_https = strtolower((string) $parts['scheme']) === 'https';
+
 	if ($is_https) {
 		return true;
 	}
@@ -72,6 +75,8 @@ function ilq_bridge_validate_webhook_url($webhook_url) {
 function ilq_bridge_get_config() {
 	$timeout = defined('ILQ_N8N_TIMEOUT_SECONDS') ? (int) ILQ_N8N_TIMEOUT_SECONDS : 8;
 	$retries = defined('ILQ_N8N_MAX_RETRIES') ? (int) ILQ_N8N_MAX_RETRIES : 2;
+	$rate_limit = defined('ILQ_N8N_RATE_LIMIT') ? (int) ILQ_N8N_RATE_LIMIT : 8;
+	$rate_window = defined('ILQ_N8N_RATE_WINDOW') ? (int) ILQ_N8N_RATE_WINDOW : 300;
 
 	return array(
 		'webhook_url'    => defined('ILQ_N8N_WEBHOOK_URL') ? trim((string) ILQ_N8N_WEBHOOK_URL) : '',
@@ -80,6 +85,8 @@ function ilq_bridge_get_config() {
 		'field_map'      => ilq_bridge_get_field_map(),
 		'timeout'        => max(3, min(30, $timeout)),
 		'max_retries'    => max(1, min(4, $retries)),
+		'rate_limit'     => max(1, min(50, $rate_limit)),
+		'rate_window'    => max(60, min(3600, $rate_window)),
 	);
 }
 
@@ -124,7 +131,11 @@ function ilq_bridge_log($message, $context = array(), $level = 'info') {
 		return;
 	}
 
-	$payload = !empty($context) ? ' ' . wp_json_encode($context) : '';
+	// Never log secrets or full payloads
+	$safe_context = $context;
+	unset($safe_context['secret'], $safe_context['payload'], $safe_context['body']);
+
+	$payload = !empty($safe_context) ? ' ' . wp_json_encode($safe_context) : '';
 	error_log('[ILQ n8n Bridge][' . strtoupper((string) $level) . '] ' . $message . $payload);
 }
 
@@ -137,17 +148,30 @@ function ilq_bridge_build_payload($fields, $form_id, $entry_id, $map) {
 	$message = ilq_bridge_clean_text(ilq_bridge_field_value($fields, $map['message']), 2000);
 
 	return array(
-		'name'       => $name,
-		'email'      => $email,
-		'phone'      => $phone,
-		'company'    => $company,
-		'role'       => $role,
-		'message'    => $message,
-		'source'     => 'wpforms',
-		'wp_form_id' => (int) $form_id,
-		'entry_id'   => (int) $entry_id,
+		'name'         => $name,
+		'email'        => $email,
+		'phone'        => $phone,
+		'company'      => $company,
+		'role'         => $role,
+		'message'      => $message,
+		'source'       => 'wpforms',
+		'wp_form_id'   => (int) $form_id,
+		'entry_id'     => (int) $entry_id,
 		'submitted_at' => gmdate('c'),
 	);
+}
+
+function ilq_bridge_check_rate_limit($config) {
+	$ip = isset($_SERVER['REMOTE_ADDR']) ? sanitize_text_field(wp_unslash($_SERVER['REMOTE_ADDR'])) : 'unknown';
+	$key = 'ilq_rl_' . md5($ip);
+	$count = (int) get_transient($key);
+
+	if ($count >= $config['rate_limit']) {
+		return false;
+	}
+
+	set_transient($key, $count + 1, $config['rate_window']);
+	return true;
 }
 
 function ilq_bridge_send_with_retries($config, $body_json, $headers, $request_context) {
@@ -193,8 +217,8 @@ add_action(
 	function ($fields, $entry, $form_data, $entry_id) {
 		$config = ilq_bridge_get_config();
 
-		if (empty($config['webhook_url']) || empty($config['webhook_secret'])) {
-			ilq_bridge_log('Missing webhook URL or secret.', array(), 'error');
+		if (empty($config['webhook_url']) || empty($config['webhook_secret']) || strlen($config['webhook_secret']) < 16) {
+			ilq_bridge_log('Missing or weak webhook URL/secret.', array(), 'error');
 			return;
 		}
 		if (!ilq_bridge_validate_webhook_url($config['webhook_url'])) {
@@ -208,6 +232,12 @@ add_action(
 		}
 		if ($form_id <= 0 || (int) $entry_id <= 0) {
 			ilq_bridge_log('Invalid WPForms metadata received.', array('form_id' => $form_id, 'entry_id' => (int) $entry_id), 'error');
+			return;
+		}
+
+		// Rate limiting
+		if (!ilq_bridge_check_rate_limit($config)) {
+			ilq_bridge_log('Rate limit exceeded.', array('form_id' => $form_id), 'error');
 			return;
 		}
 
@@ -237,9 +267,10 @@ add_action(
 		$timestamp = (string) time();
 		$nonce = wp_generate_uuid4();
 		$signature = hash_hmac('sha256', $timestamp . '.' . $payload_json, $config['webhook_secret']);
+
+		// Only signature — never send the raw secret
 		$headers = array(
 			'Content-Type'        => 'application/json',
-			'X-Webhook-Secret'    => $config['webhook_secret'],
 			'X-Webhook-Timestamp' => $timestamp,
 			'X-Webhook-Nonce'     => $nonce,
 			'X-Webhook-Signature' => $signature,
@@ -252,8 +283,8 @@ add_action(
 			$payload_json,
 			$headers,
 			array(
-				'form_id' => $form_id,
-				'entry_id' => (int) $entry_id,
+				'form_id'         => $form_id,
+				'entry_id'        => (int) $entry_id,
 				'idempotency_key' => $idempotency_key,
 			)
 		);
