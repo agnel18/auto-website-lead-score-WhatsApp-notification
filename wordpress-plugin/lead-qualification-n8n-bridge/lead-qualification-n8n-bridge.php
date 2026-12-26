@@ -3,7 +3,7 @@
  * Plugin Name: Lead Qualification n8n Bridge
  * Description: Sends WPForms submissions to an n8n webhook for lead scoring and notifications. Hardened version.
  * Version: 1.2.0
- * Author: Project Team
+ * Author: Agnel J N
  */
 
 if (!defined('ABSPATH')) {
