@@ -7,27 +7,56 @@
         "path": "lead-qualification",
         "options": {}
       },
-      "id": "6b44018a-8712-46fa-aeee-30b406aaad1a",
+      "id": "29ea67ba-fe57-4ff8-8969-23b16fa8d945",
       "name": "Webhook Trigger",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 1,
       "position": [
-        -1152,
-        224
+        -1440,
+        96
       ],
       "webhookId": "instant-lead-qualification"
     },
     {
       "parameters": {
-        "jsCode": "const input = $input.first()?.json || {};\nconst body = input.body || input;\n\nconst cleanText = (value) => String(value ?? '').trim();\nconst lower = (value) => cleanText(value).toLowerCase();\nconst containsAny = (value, terms) => terms.some((term) => lower(value).includes(term));\nconst normalizePhone = (value) => {\n  const raw = cleanText(value).replace(/\\D/g, '');\n  if (!raw) return '';\n  return raw.startsWith('00') ? `+${raw.slice(2)}` : raw.startsWith('0') ? `+${raw}` : raw.startsWith('+') ? raw : `+${raw}`;\n};\n\nconst name = cleanText(body.name || body.fullName || body.firstName || body.first_name || 'Unknown');\nconst email = cleanText(body.email || body.Email || body.emailAddress || '');\nconst company = cleanText(body.company || body.companyName || body.organization || '');\nconst role = cleanText(body.role || body.jobTitle || body.position || '');\nconst message = cleanText(body.message || body.projectBrief || body.notes || '');\nconst phone = normalizePhone(body.phone || body.phoneNumber || body.mobile || body.telephone || '');\nconst source = cleanText(body.source || body.leadSource || 'website-form');\nconst emailDomain = email.includes('@') ? email.split('@')[1]?.toLowerCase() : '';\nconst text = `${name} ${company} ${message} ${role}`.toLowerCase();\n\nlet score = 0;\nconst reasons = [];\n\nif (containsAny(text, ['manufacturing', 'industrial', 'factory', 'machinery', 'equipment', 'supply', 'production', 'industrial equipment', 'b2b'])) {\n  score += 35;\n  reasons.push('Relevant industry');\n}\nif (containsAny(text, ['bulk', 'wholesale', 'quantity', 'volume', 'thousands', '500', '1000', 'specs', 'custom', 'orders'])) {\n  score += 20;\n  reasons.push('High-volume purchase intent');\n}\nif (containsAny(text, ['export', 'international', 'region', 'usa', 'uk', 'europe', 'middle east', 'asia', 'target market'])) {\n  score += 20;\n  reasons.push('Target geography / export intent');\n}\nif (containsAny(text, ['urgent', 'asap', 'downtime', 'production stop', 'immediately', 'quickly'])) {\n  score += 15;\n  reasons.push('Urgent need');\n}\nif (emailDomain && !['gmail.com', 'yahoo.com', 'hotmail.com', 'outlook.com', 'icloud.com'].includes(emailDomain)) {\n  score += 10;\n  reasons.push('Company email domain');\n}\nif (containsAny(role, ['procurement', 'purchasing', 'manager', 'owner', 'engineer', 'director', 'operations'])) {\n  score += 10;\n  reasons.push('Relevant buyer role');\n}\nif (containsAny(text, ['personal', 'hobby', 'gift', 'small order', 'home use', 'consumer']) || emailDomain && ['gmail.com', 'yahoo.com', 'hotmail.com', 'outlook.com', 'icloud.com'].includes(emailDomain)) {\n  score -= 20;\n  reasons.push('Low-intent or personal contact');\n}\n\nconst status = score >= 70 ? 'hot' : score >= 40 ? 'warm' : 'cold';\nreturn {\n  json: {\n    name,\n    email,\n    phone,\n    company,\n    role,\n    message,\n    source,\n    score,\n    status,\n    emailDomain,\n    reasons,\n    website: body.website || body.url || '',\n    raw: body\n  }\n};"
+        "assignments": {
+          "assignments": [
+            {
+              "id": "keywords",
+              "name": "keywords",
+              "value": "manufacturing|35\nindustrial|35\n6203|60\nfactory|35\nmachinery|30\nequipment|25\nbulk|20\nwholesale|20\nquantity|20\nvolume|20\n500|15\n1000|15\nurgent|15\nasap|15\ndowntime|15\nprocurement|10\npurchasing|10\nmanager|10\nowner|10\nengineer|10\nexport|20\ninternational|15",
+              "type": "string"
+            },
+            {
+              "id": "fieldMap",
+              "name": "fieldMap",
+              "value": "{\"name_1\":\"name\",\"name_2\":\"company\",\"email_1\":\"email\",\"phone_1\":\"phone\",\"textarea_1\":\"message\"}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
       },
-      "id": "d4e7e095-b280-4b05-9c7f-eee4bfecb3c5",
-      "name": "Score ICP",
+      "id": "7bccec3e-6857-4041-a471-5c020dea5f51",
+      "name": "Config (Keywords & Field Map)",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -1184,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const config = $input.first().json;\nconst rawBody = $('Webhook Trigger').first().json.body || {};\n\n// Parse field map\nlet fieldMap = {};\ntry {\n  fieldMap = JSON.parse(config.fieldMap || '{}');\n} catch (e) {\n  fieldMap = { name_1: 'name', name_2: 'company', email_1: 'email', phone_1: 'phone', textarea_1: 'message' };\n}\n\n// Map Forminator fields to standard names\nconst mapped = {};\nfor (const [formKey, stdKey] of Object.entries(fieldMap)) {\n  mapped[stdKey] = String(rawBody[formKey] || '').trim();\n}\n\n// Fallbacks\nconst name = mapped.name || rawBody.name || 'Unknown';\nconst email = mapped.email || rawBody.email || '';\nconst company = mapped.company || rawBody.company || '';\nconst phone = (mapped.phone || rawBody.phone || '').replace(/\\D/g, '');\nconst message = mapped.message || rawBody.message || rawBody.textarea_1 || '';\nconst role = mapped.role || '';\n\nconst cleanPhone = phone ? (phone.startsWith('00') ? '+' + phone.slice(2) : phone.startsWith('0') ? '+' + phone : phone.startsWith('+') ? phone : '+' + phone) : '';\n\nreturn {\n  json: {\n    name,\n    email,\n    company,\n    phone: cleanPhone,\n    message,\n    role,\n    source: 'forminator',\n    raw: rawBody,\n    keywordsRaw: config.keywords || '',\n    error: !email && !message ? 'Missing email and message' : null\n  }\n};"
+      },
+      "id": "70b21f7c-8edf-4788-a153-cb1bef9bcf20",
+      "name": "Clean & Map Fields",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        -528,
-        224
+        -944,
+        96
       ]
     },
     {
@@ -37,100 +66,176 @@
             "caseSensitive": true,
             "leftValue": "",
             "typeValidation": "strict",
-            "version": 2
+            "version": 1
           },
           "conditions": [
             {
-              "id": "1",
-              "leftValue": "={{ $json.score }}",
-              "rightValue": 70,
-              "operator": "gte"
+              "id": "has-error",
+              "leftValue": "={{ $json.error }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
             }
           ],
           "combinator": "and"
         },
         "options": {}
       },
-      "id": "5f3787db-abee-4cba-8c19-aa04ecfa1672",
-      "name": "Hot Lead?",
+      "id": "6de97a49-6154-4532-936e-0b367736c554",
+      "name": "Has Mapping Error?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.1,
       "position": [
-        -272,
-        224
+        -688,
+        96
       ]
     },
     {
       "parameters": {
-        "from": "={{ $env.TWILIO_WHATSAPP_FROM }}",
-        "to": "={{ $json.sales_phone || $env.SALES_WHATSAPP_NUMBER }}",
-        "message": "={{ `🔥 HOT LEAD\\nName: ${$json.name}\\nCompany: ${$json.company || 'N/A'}\\nScore: ${$json.score}/100\\nEmail: ${$json.email || 'N/A'}\\nPhone: ${$json.phone || 'N/A'}\\nReasons: ${($json.reasons || []).join(', ')}` }}",
-        "options": {}
+        "jsCode": "const lead = $input.first().json;\nif (lead.error) return { json: { ...lead, status: 'error', score: 0 } };\n\n// Parse keywords: \"keyword|score\" per line\nconst keywordLines = (lead.keywordsRaw || '').split('\\n').map(l => l.trim()).filter(Boolean);\nconst keywords = keywordLines.map(line => {\n  const [kw, pts] = line.split('|').map(s => s.trim());\n  return { keyword: (kw || '').toLowerCase(), points: parseInt(pts, 10) || 0 };\n});\n\nconst text = `${lead.name} ${lead.company} ${lead.message} ${lead.role}`.toLowerCase();\nlet score = 0;\nconst reasons = [];\n\nfor (const { keyword, points } of keywords) {\n  if (keyword && text.includes(keyword)) {\n    score += points;\n    reasons.push(`${keyword} (+${points})`);\n  }\n}\n\n// Company email bonus\nconst emailDomain = (lead.email.split('@')[1] || '').toLowerCase();\nconst freeDomains = ['gmail.com','yahoo.com','hotmail.com','outlook.com','icloud.com'];\nif (emailDomain && !freeDomains.includes(emailDomain)) {\n  score += 10;\n  reasons.push('Company email (+10)');\n}\n\nconst status = score >= 70 ? 'hot' : score >= 40 ? 'warm' : 'cold';\n\nreturn {\n  json: {\n    ...lead,\n    score,\n    status,\n    reasons,\n    emailDomain\n  }\n};"
       },
-      "id": "2b539da1-c6ad-4a8b-bebd-359aae943cac",
-      "name": "Send WhatsApp Alert",
-      "type": "n8n-nodes-base.twilio",
-      "typeVersion": 1,
+      "id": "5249d4bb-b56b-4bfb-9b71-f58e82f52142",
+      "name": "Score ICP",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
       "position": [
-        0,
+        -432,
         0
       ]
     },
     {
       "parameters": {
-        "subject": "={{ `HOT LEAD - ${$json.company || $json.name} (${$json.score}/100)` }}",
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "is-qualified",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "cold",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
         "options": {}
       },
-      "id": "8822ae6f-90c3-40b3-a62d-28283c95a5c3",
+      "id": "46115ba1-dcf2-4b02-8afb-5d8f773c05f5",
+      "name": "Hot or Warm?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.1,
+      "position": [
+        -224,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "noreply@yourdomain.com",
+        "toEmail": "sales@yourdomain.com",
+        "subject": "={{ `LEAD [${$json.status.toUpperCase()}] - ${$json.company || $json.name} (${$json.score}/100)` }}",
+        "html": "=<h2>New {{ $json.status.toUpperCase() }} Lead</h2>\n<p><strong>Score:</strong> {{ $json.score }}/100</p>\n\n<table border=\"1\" cellpadding=\"8\" cellspacing=\"0\" style=\"border-collapse:collapse;\">\n  <tr><td><strong>Name</strong></td><td>{{ $json.name }}</td></tr>\n  <tr><td><strong>Company</strong></td><td>{{ $json.company }}</td></tr>\n  <tr><td><strong>Email</strong></td><td>{{ $json.email }}</td></tr>\n  <tr><td><strong>Phone</strong></td><td>{{ $json.phone }}</td></tr>\n</table>\n\n<h3>Message</h3>\n<p>{{ $json.message }}</p>\n\n<h3>Scoring Reasons</h3>\n<p>{{ ($json.reasons || []).join(', ') }}</p>\n\n<details>\n  <summary>Full original submission</summary>\n  <pre>{{ JSON.stringify($json.raw, null, 2) }}</pre>\n</details>",
+        "options": {}
+      },
+      "id": "e2c0ee2b-6418-4c57-b743-fca747ed643d",
       "name": "Email Sales Alert",
       "type": "n8n-nodes-base.emailSend",
       "typeVersion": 2.1,
       "position": [
-        304,
-        0
+        80,
+        -272
       ],
-      "webhookId": "a1361f65-c9e3-4368-a608-698a24a8bdff"
+      "webhookId": "451d67d0-b068-479e-b090-d2106cc374f5"
     },
     {
       "parameters": {
-        "subject": "={{ `Thanks for contacting ${$env.COMPANY_NAME || 'our team'}` }}",
+        "from": "whatsapp:+14155238886",
+        "to": "whatsapp:+YOUR_SALES_NUMBER",
+        "toWhatsapp": true,
+        "message": "={{ `\ud83d\udd25 ${$json.status.toUpperCase()} LEAD (${$json.score}/100)\\n\\nName: ${$json.name}\\nCompany: ${$json.company || 'N/A'}\\nEmail: ${$json.email}\\nPhone: ${$json.phone}\\n\\nMessage:\\n${$json.message}\\n\\nReasons: ${($json.reasons || []).join(', ')}` }}",
         "options": {}
       },
-      "id": "3f9cabac-1804-405a-91ff-85e067a6d5e8",
-      "name": "Send Auto Ack",
+      "id": "653f14c0-b00f-428d-ad6f-1d8043b9c6ef",
+      "name": "Send WhatsApp Alert",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [
+        96,
+        -96
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "noreply@yourdomain.com",
+        "toEmail": "={{ $('Score ICP').item.json.email }}",
+        "subject": "={{ `Thanks for contacting us` }}",
+        "html": "=<p>Hi {{ $('Score ICP').item.json.name }},</p>\n\n<p>Thank you for contacting <strong>JVN Bearings</strong>. We have received your enquiry and our team will review it shortly.</p>\n\n<table border=\"0\" cellpadding=\"6\" cellspacing=\"0\" style=\"border-collapse:collapse; margin:16px 0;\">\n  <tr>\n    <td style=\"font-weight:bold; padding-right:12px;\">Company</td>\n    <td>{{ $('Score ICP').item.json.company || '\u2014' }}</td>\n  </tr>\n  <tr>\n    <td style=\"font-weight:bold; padding-right:12px;\">Phone</td>\n    <td>{{ $('Score ICP').item.json.phone || '\u2014' }}</td>\n  </tr>\n  <tr>\n    <td style=\"font-weight:bold; padding-right:12px; vertical-align:top;\">Message</td>\n    <td>{{ $('Score ICP').item.json.message }}</td>\n  </tr>\n</table>\n\n<p>We will get back to you as soon as possible.</p>\n\n<p>Best regards,<br>\n<strong>JVN Bearings Team</strong><br>\n<a href=\"mailto:noreply@jvnbearings.com\">noreply@jvnbearings.com</a></p>\n\n<hr style=\"border:none; border-top:1px solid #eee; margin:24px 0;\">\n<p style=\"font-size:12px; color:#888;\">This is an automated confirmation. Please do not reply directly to this email.</p>",
+        "options": {}
+      },
+      "id": "4ad4e2a1-e978-423c-ab12-c8da8a51fd21",
+      "name": "Send Auto Ack (Qualified Only)",
       "type": "n8n-nodes-base.emailSend",
       "typeVersion": 2.1,
       "position": [
-        0,
-        448
+        384,
+        -144
       ],
-      "webhookId": "69a56e5a-fd3c-4a1e-af74-5e249b6ccf5f"
+      "webhookId": "b2b9da5e-f858-433e-834c-de559e773e56"
     },
     {
       "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "log",
+              "name": "log",
+              "value": "={{ `Processed: ${$json.status} | Score: ${$json.score} | Email: ${$json.email}` }}",
+              "type": "string"
+            }
+          ]
+        },
         "options": {}
       },
+      "id": "6ad14b3c-88d3-4eb0-b1b5-9e9b4c89ae33",
+      "name": "Log Execution",
       "type": "n8n-nodes-base.set",
-      "typeVersion": 3.5,
+      "typeVersion": 3.4,
       "position": [
-        -832,
-        224
-      ],
-      "id": "e3533ab7-8678-42c3-ad70-dcaf88c2875a",
-      "name": "Clean Lead Data"
+        624,
+        0
+      ]
     },
     {
       "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "errorLog",
+              "name": "error",
+              "value": "={{ $json.error || 'Unknown error' }}",
+              "type": "string"
+            }
+          ]
+        },
         "options": {}
       },
+      "id": "de4b74d3-572d-47bf-a6dd-e34eef4eabd9",
+      "name": "Log Error",
       "type": "n8n-nodes-base.set",
-      "typeVersion": 3.5,
+      "typeVersion": 3.4,
       "position": [
-        480,
+        -80,
         192
-      ],
-      "id": "cfd494ca-9ad0-493e-a8d9-7ef7dce895fe",
-      "name": "Log Execution"
+      ]
     }
   ],
   "pinData": {},
@@ -139,7 +244,47 @@
       "main": [
         [
           {
-            "node": "Clean Lead Data",
+            "node": "Config (Keywords & Field Map)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config (Keywords & Field Map)": {
+      "main": [
+        [
+          {
+            "node": "Clean & Map Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean & Map Fields": {
+      "main": [
+        [
+          {
+            "node": "Has Mapping Error?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Mapping Error?": {
+      "main": [
+        [
+          {
+            "node": "Log Error",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Score ICP",
             "type": "main",
             "index": 0
           }
@@ -150,16 +295,21 @@
       "main": [
         [
           {
-            "node": "Hot Lead?",
+            "node": "Hot or Warm?",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Hot Lead?": {
+    "Hot or Warm?": {
       "main": [
         [
+          {
+            "node": "Email Sales Alert",
+            "type": "main",
+            "index": 0
+          },
           {
             "node": "Send WhatsApp Alert",
             "type": "main",
@@ -168,18 +318,7 @@
         ],
         [
           {
-            "node": "Send Auto Ack",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Send WhatsApp Alert": {
-      "main": [
-        [
-          {
-            "node": "Email Sales Alert",
+            "node": "Log Execution",
             "type": "main",
             "index": 0
           }
@@ -190,6 +329,28 @@
       "main": [
         [
           {
+            "node": "Send Auto Ack (Qualified Only)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send WhatsApp Alert": {
+      "main": [
+        [
+          {
+            "node": "Send Auto Ack (Qualified Only)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Auto Ack (Qualified Only)": {
+      "main": [
+        [
+          {
             "node": "Log Execution",
             "type": "main",
             "index": 0
@@ -197,18 +358,7 @@
         ]
       ]
     },
-    "Clean Lead Data": {
-      "main": [
-        [
-          {
-            "node": "Score ICP",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Send Auto Ack": {
+    "Log Error": {
       "main": [
         [
           {
@@ -223,13 +373,11 @@
   "active": false,
   "settings": {
     "executionOrder": "v1",
-    "binaryMode": "separate"
+    "binaryMode": "separate",
+    "availableInMCP": false
   },
-  "versionId": "af92c0e0-9765-46ef-97da-8ca7391f0411",
   "meta": {
-    "instanceId": "d8d50efc6034e0591c0c1f268fce23ee095b715c19b096f55c135d3551a1c8f3"
+    "templateCredsSetupCompleted": false
   },
-  "nodeGroups": [],
-  "id": "9encL02wE6gUBCcw",
   "tags": []
 }

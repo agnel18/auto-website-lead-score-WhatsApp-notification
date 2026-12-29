@@ -1,124 +1,81 @@
 # Instant Lead Qualification Checklist
 
 **Project**: auto-website-lead-score-WhatsApp-notification  
-**Goal**: Capture website form submissions → score against ICP → instant WhatsApp + email notification to sales in under 60 seconds.  
+**Goal**: Capture Forminator form submissions → score against ICP → instant WhatsApp + email notification to sales in under 60 seconds.  
 **Companion documents**:  
-- [Implementation Guide](./Instant-Lead-Qualification-Guide.md)  
+- [Setup Guide](./Setup-n8n-and-Forminator-Guide.md)  
 - [README](./README.md)
 
-> Use this checklist in a new VS Code session. Check items as you complete them. Refer to the Implementation Guide for architecture, scoring rules, and decisions.
+> Use this checklist in a new session. Check items as you complete them.
 
 ---
 
 ## Phase 0 – Prerequisites
 
-- [ ] n8n instance ready (Cloud recommended, or self-hosted)
-- [ ] Website form that can send a webhook (WPForms, Typeform, Gravity Forms, custom, etc.)
-- [ ] WhatsApp Business API or Twilio WhatsApp credentials available
-- [ ] Sales WhatsApp number(s) confirmed
-- [ ] Email sending capability ready (SMTP or transactional)
-- [ ] Copy `.env.example` to `.env` and fill in values
-- [ ] Read the Implementation Guide once
+- [ ] n8n instance ready (self-hosted via Docker or Cloud)
+- [ ] Forminator installed and a form created
+- [ ] Twilio WhatsApp credentials available (sandbox is fine for testing)
+- [ ] Sales WhatsApp number confirmed
+- [ ] SMTP credentials ready (any provider)
+- [ ] Read the README once
 
 ---
 
 ## Phase 1 – Form & Webhook Capture
 
-- [ ] Decide which form will trigger the workflow
-- [ ] Ensure required fields exist: Name, Email, Phone, Company, Message (Role optional)
-- [ ] Configure webhook to point to n8n Production URL
-- [ ] Set matching Secret Key in both form and n8n
-- [ ] Exclude form / webhook paths from any caching (important on LiteSpeed, Cloudflare, etc.)
-- [ ] Add a duplicate-submission guard or idempotency check for retries/resends
-- [ ] Validate required fields and reject malformed phone/email / blank spam submissions safely
-- [ ] Add basic spam/bot protection (honeypot, rate limit, or form validation where possible)
-- [ ] Test a real form submission and confirm it appears in n8n within seconds
+- [ ] Forminator form has fields: First Name, Company, Email, Phone, Message
+- [ ] Webhook integration added in Forminator pointing to n8n **Production** URL
+- [ ] Workflow is Active in n8n
+- [ ] Test submission appears in n8n Executions within seconds
+- [ ] Test submission is stored in Forminator → Submissions
 
 ---
 
-## Phase 2 – n8n Workflow Foundation
+## Phase 2 – n8n Workflow
 
-- [ ] Create new workflow named “Instant Lead Qualification”
-- [ ] Add Webhook or WPForms Trigger node
-- [ ] Use **Production** webhook URL (not Test)
-- [ ] Activate the workflow
-- [ ] Create a separate Error Workflow that notifies you when something fails
-- [ ] Add basic Set / Edit Fields node to clean incoming data
-- [ ] Add idempotency / dedupe logic so webhook retries do not trigger duplicate WhatsApp emails
-- [ ] Verify credentials and API tokens are valid and scheduled for rotation if needed
-- [ ] Document fallback behavior if n8n is temporarily unavailable or workflow is disabled
+- [ ] Import `instant-lead-qualification-workflow.json`
+- [ ] Config node keywords reviewed
+- [ ] SMTP credential created and selected on both email nodes
+- [ ] Twilio credential created and selected on WhatsApp node
+- [ ] WhatsApp From/To numbers set
+- [ ] Workflow activated
+- [ ] Error path tested (bad/missing data)
 
 ---
 
-## Phase 3 – Scoring Logic
+## Phase 3 – Scoring
 
-- [ ] Add Code node with ICP scoring rules (see Guide)
-- [ ] Implement thresholds:
-  - Hot ≥ 70
-  - Warm 40–69
-  - Cold < 40
-- [ ] Normalise phone numbers to E.164
-- [ ] Extract email domain
-- [ ] Test with a dummy hot lead
-- [ ] Test with a dummy cold lead
-- [ ] Log score + reasons for debugging
+- [ ] Keywords in Config node match your ICP
+- [ ] Hot ≥ 70, Warm ≥ 40, Cold < 40 thresholds confirmed
+- [ ] Test with a clear Hot lead
+- [ ] Test with a Cold / low-intent lead
+- [ ] Score + reasons appear correctly in executions
 
 ---
 
 ## Phase 4 – Notifications
 
-- [ ] Configure WhatsApp node (Twilio or WhatsApp Business Cloud)
-- [ ] Send priority alert for Hot leads to sales number
-- [ ] Add parallel email notification to sales
-- [ ] Add automatic acknowledgement email to the lead
-- [ ] Test end-to-end latency (target < 60 seconds)
-- [ ] Add fallback alert if primary notification fails
-- [ ] Confirm fallback recipient(s) and sales contact mapping for wrong-number / missed lead cases
-- [ ] Check provider rate limits and retry behavior for WhatsApp + SMTP failures
-- [ ] Verify notification payload does not break when a field is missing or malformed
+- [ ] Hot/Warm lead triggers WhatsApp to sales
+- [ ] Hot/Warm lead triggers formatted sales email
+- [ ] Qualified lead receives auto-ack email
+- [ ] Cold lead does **not** trigger sales alerts or auto-ack
+- [ ] End-to-end time under 60 seconds (usually < 10 s)
 
 ---
 
-## Phase 5 – Optional Enrichment & Logging
+## Phase 5 – Hardening & Production
 
-- [ ] (Optional) Add AI enrichment node (make it non-blocking)
-- [ ] (Optional) Log every execution to Google Sheets or simple CRM
-- [ ] Ensure enrichment failures do not stop the notification
-
----
-
-## Phase 6 – Testing & Hardening
-
-- [ ] Hot lead test → WhatsApp arrives quickly with correct score
-- [ ] Cold lead test → does not create false priority alerts
-- [ ] Incomplete / spam submission handled safely
-- [ ] Error workflow fires when you deliberately break something
-- [ ] Review n8n execution logs
-- [ ] Document the sales process for handling Hot alerts
-- [ ] Test duplicate webhook retries and confirm only one sales alert is sent
-- [ ] Test provider outage / rate limit behavior and confirm alerting still surfaces the issue
-- [ ] Test malformed data (missing phone, bad email, empty message) and ensure safe fallback handling
-
----
-
-## Phase 7 – Production Ready
-
-- [ ] Credentials stored in n8n Credentials (not hardcoded)
-- [ ] Workflow JSON exported and saved in the `n8n/` folder
-- [ ] Basic monitoring in place
-- [ ] Runbook written (who to contact if alerts stop)
-- [ ] Scoring rules reviewed with sales after first real leads
+- [ ] Credentials stored in n8n Credentials (not only env vars)
+- [ ] Public webhook URL uses HTTPS (not ngrok free for production)
+- [ ] Error Workflow attached (optional but recommended)
+- [ ] Workflow JSON committed (secrets removed)
+- [ ] README and this checklist updated
 
 ---
 
 ## Success Criteria
 
-- [ ] Hot lead triggers WhatsApp alert in under 60 seconds
-- [ ] Lead receives automatic acknowledgement
-- [ ] Dual notification (WhatsApp + email) works
-- [ ] Failures are visible (error workflow)
-- [ ] System is reusable on other websites
-
----
-
-**Next**: Open the [Implementation Guide](./Instant-Lead-Qualification-Guide.md) for architecture and detailed rules.
+- [ ] Hot/Warm lead → WhatsApp + sales email + auto-ack in under 60 seconds
+- [ ] Cold lead does not spam sales
+- [ ] Submissions visible in both Forminator and n8n
+- [ ] Failures are visible in n8n Executions
