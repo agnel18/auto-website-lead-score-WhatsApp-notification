@@ -8,11 +8,15 @@ Workflow file: `instant-lead-qualification-workflow.json`
 
 **Typical result**: Form submitted → sales email + WhatsApp + auto-reply delivered in under 10 seconds.
 
-## Demo
+## 🎥 Project Demo
 
-Watch the full walkthrough: [YouTube Demo](https://youtu.be/V3HxVZlvJ8g)
+### Watch the automation in action
 
----
+[![Instant Lead Qualification – n8n WhatsApp Automation](https://img.youtube.com/vi/V3HxVZlvJ8g/maxresdefault.jpg)](https://www.youtube.com/watch?v=V3HxVZlvJ8g)
+
+▶ **[Watch the Full Demo on YouTube](https://youtu.be/V3HxVZlvJ8g)**
+
+See how a website enquiry triggers lead scoring, instant WhatsApp and email notifications, and an automatic customer acknowledgement — all in under 10 seconds.
 
 ## Why Forminator?
 
