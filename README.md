@@ -10,7 +10,7 @@ Workflow file: `instant-lead-qualification-workflow.json`
 
 ## Demo
 
-Watch the full walkthrough: [YouTube Demo](https://your-video-link-here)
+Watch the full walkthrough: [YouTube Demo](https://youtu.be/V3HxVZlvJ8g)
 
 ---
 
